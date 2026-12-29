@@ -1,39 +1,16 @@
 #include "SBEngine.h"
+#include "render_engine.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL %s:%d %s\n",__FILE__,__LINE__,#x); exit(1); } } while (0)
-typedef struct { float *l,*r; double *source,*saved; size_t n,capacity; } Render;
 static Render render(const float *l,const float *r,size_t n,SBEngineConfig config,size_t chunk,size_t pull,int64_t base) {
     SBEngine *e=sb_engine_create(44100,2,17); CHECK(e);
     CHECK(sb_engine_configure(e,&config)); sb_engine_reset(e,base);
-    Render out={calloc(n*2+4096,sizeof(float)),calloc(n*2+4096,sizeof(float)),
-                calloc(n*2+4096,sizeof(double)),calloc(n*2+4096,sizeof(double)),0,n*2+4096};
-    CHECK(out.l&&out.r&&out.source&&out.saved);
-    size_t accepted=0,turns=0;
-    int finished=0;
-    while (!sb_engine_is_drained(e)) {
-        size_t count=n-accepted; if(count>chunk)count=chunk;
-        size_t pushed=count?sb_engine_push(e,l+accepted,r+accepted,count):0;
-        accepted+=pushed;
-        if(accepted==n&&!finished){sb_engine_finish(e);finished=1;}
-        CHECK(out.n+pull<=out.capacity);
-        size_t got=sb_engine_read(e,out.l+out.n,out.r+out.n,out.source+out.n,out.saved+out.n,pull);
-        out.n+=got;
-        CHECK(pushed||got||sb_engine_is_drained(e));
-        CHECK(++turns<n*4+10000);
-    }
-    CHECK(accepted==n);
+    Render out=render_engine(e,l,r,n,base,chunk,pull,n*2+4096);
     CHECK(sb_engine_push(e,l,r,n)==0);
-    for(size_t i=0;i<out.n;i++) {
-        CHECK(isfinite(out.l[i])&&isfinite(out.r[i]));
-        CHECK(isfinite(out.source[i])&&isfinite(out.saved[i]));
-        CHECK(out.source[i]>=base&&out.source[i]<=base+n+5);
-        CHECK(out.saved[i]>=0&&out.saved[i]<=n);
-        if(i){CHECK(out.source[i]>=out.source[i-1]);CHECK(out.saved[i]>=out.saved[i-1]);}
-    }
     sb_engine_reset(e,base);
     CHECK(sb_engine_configure(e,&config));
     sb_engine_destroy(e);

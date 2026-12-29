@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@preconcurrency import AVFoundation
+import AVFoundation
 import SidebandAudio
 
 struct SampleSilenceTests {

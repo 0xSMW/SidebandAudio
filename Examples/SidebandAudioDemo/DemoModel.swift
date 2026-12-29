@@ -1,5 +1,4 @@
 import AVFoundation
-import Foundation
 import Observation
 import SidebandAudio
 import SidebandAudioPlayer
@@ -89,9 +88,7 @@ final class DemoModel {
         resumeAfterInterruption = false
         if player.isPlaying { player.pause() } else { player.play() }
     }
-    func skip(_ seconds: Double) { seek(to: player.position + seconds) }
-    func seek(to seconds: Double) { player.seek(to: seconds) }
-    func setMode(_ mode: PlaybackMode) { player.setMode(mode) }
+    func skip(_ seconds: Double) { player.seek(to: player.position + seconds) }
 
     @concurrent private static func activateAudioSession() async throws {
         let session = AVAudioSession.sharedInstance()

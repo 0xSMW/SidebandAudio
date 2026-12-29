@@ -23,7 +23,7 @@ public final class AudioTimeline {
     }
     /// Clamps to queued output, so queued-but-unheard silence never becomes audible savings.
     @discardableResult public func played(_ outputFrame: Int64) -> Int64 {
-        sb_timeline_played(timeline, min(max(0, outputFrame), outputEnd))
+        sb_timeline_played(timeline, min(outputFrame, outputEnd))
     }
     public func append(_ chunk: ProcessedAudio) throws {
         guard (1...2).contains(chunk.channels.count),

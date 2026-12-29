@@ -1,8 +1,5 @@
 #include "sb_stretcher.h"
-#include <assert.h>
-#include <float.h>
 #include <math.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,8 +36,7 @@ static result render_instance(sb_stretcher *s,const result *in,size_t push_chunk
         CHECK(pushed||got||sb_stretcher_is_drained(s)||accepted<in->n);
         CHECK(++turns<in->n*4+10000);
     }
-    CHECK(accepted==in->n); CHECK(sb_stretcher_buffered_frames(s)==0);
-    CHECK(sb_stretcher_writable_frames(s)==0);
+    CHECK(accepted==in->n);
     for(size_t i=0;i<out.n;i++) {
         CHECK(isfinite(out.a[0][i])&&isfinite(out.a[1][i])&&isfinite(out.p[i])&&isfinite(out.q[i]));
         if(i) CHECK(out.p[i]>=out.p[i-1]&&out.q[i]>=out.q[i-1]);

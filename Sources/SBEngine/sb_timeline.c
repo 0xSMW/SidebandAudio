@@ -1,6 +1,5 @@
 #include "include/SBEngine.h"
 #include <math.h>
-#include <limits.h>
 
 size_t sb_timeline_build_runs(const double *source, const double *saved, size_t n,
                               int64_t output, SBTimelineRun *runs, size_t capacity) {
@@ -15,7 +14,6 @@ size_t sb_timeline_build_runs(const double *source, const double *saved, size_t 
                fabs((saved[end + 1] - saved[end]) - saved_step) < .00001) ++end;
         /* A one-frame jump must never be interpolated into the preceding run. */
         size_t length = end - start + (end == n - 1 ? 1 : 0);
-        if (!length) length = 1;
         runs[count++] = (SBTimelineRun){ output + (int64_t)start, (int64_t)length,
             source[start], length > 1 ? source_step : 0,
             saved[start], length > 1 ? saved_step : 0 };
@@ -33,7 +31,7 @@ size_t sb_timeline_prune_count(const SBTimelineRun *runs, size_t count, int64_t 
         if (runs[mid].output + runs[mid].length < cutoff) low = mid + 1;
         else high = mid;
     }
-    /* Match the wrapper's behavior if the supplied played position is beyond all runs. */
+    /* Keep every run when played is past all of them. */
     return low < count ? low : 0;
 }
 static const SBTimelineRun *run_at(const SBTimelineRun *runs, size_t count, int64_t frame) {
@@ -92,18 +90,15 @@ int sb_timeline_append(SBTimeline *t, const double *source, const double *saved,
     if (!n) return 1;
     if (!source || !saved || n > INT64_MAX || t->output_end > INT64_MAX - (int64_t)n ||
         n > SIZE_MAX / sizeof(*t->runs) - t->count) return 0;
-    /* Worst case is one run per frame. Reserve uninitialized POD memory once, never
-       initialize or copy an audio-sized Swift array just to compress its clock. */
+    /* Worst case is one run per frame. */
     size_t required = t->count + n;
     if (required > t->capacity) {
-        size_t capacity = required;
-        SBTimelineRun *runs = realloc(t->runs, capacity * sizeof(*runs));
+        SBTimelineRun *runs = realloc(t->runs, required * sizeof(*runs));
         if (!runs) return 0;
         t->runs = runs;
-        t->capacity = capacity;
+        t->capacity = required;
     }
     size_t added = sb_timeline_build_runs(source, saved, n, t->output_end, t->runs + t->count, n);
-    if (!added) return 0;
     t->count += added;
     t->output_end += (int64_t)n;
     size_t prune = sb_timeline_prune_count(t->runs, t->count, t->last_played);

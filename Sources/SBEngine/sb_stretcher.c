@@ -1,7 +1,6 @@
 #include "sb_stretcher.h"
 
 #include <float.h>
-#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -21,8 +20,8 @@ struct sb_stretcher {
     float *weights, *tail[2], *reference[2], *search[2], *stage[2];
     double *stage_positions, *stage_savings;
     uint64_t base, total;
-    long double nominal, emitted;
-    double rate, stage_rate;
+    long double nominal;
+    double rate;
     size_t stage_count, stage_read;
     double last_input_position, last_input_saving;
     double last_output_position, last_output_saving;
@@ -54,13 +53,6 @@ static float sample(const sb_stretcher *s, unsigned channel, int64_t frame) {
     return s->audio[channel][slot(s, (uint64_t)frame)];
 }
 
-static float finite_float(double x) {
-    if (!isfinite(x)) return 0.0f;
-    if (x > FLT_MAX) return FLT_MAX;
-    if (x < -FLT_MAX) return -FLT_MAX;
-    return (float)x;
-}
-
 /* Retain the complete next search interval plus interpolation neighbours.
  * Previous-grain audio/reference are in separate fixed buffers. */
 static void retire_input(sb_stretcher *s) {
@@ -78,8 +70,6 @@ static double repaired_value(double value, double fallback, double minimum) {
 
 static void metadata_at(const sb_stretcher *s, long double point,
                         double *position, double *saving) {
-    if (!s->total) { *position = 0.0; *saving = 0.0; return; }
-    if (point < (long double)s->base) point = (long double)s->base;
     uint64_t i = point >= (long double)(s->total - 1)
                      ? s->total - 1 : (uint64_t)floorl(point);
     double fraction = (double)(point - (long double)i);
@@ -94,12 +84,9 @@ static void metadata_at(const sb_stretcher *s, long double point,
         /* The final fractional input frame extends toward the source boundary.
          * Savings do not increase merely because a stretcher pads its audio. */
         double extension = s->position_step * fraction;
-        *position = isfinite(extension) && extension <= DBL_MAX - p0
-                        ? p0 + extension : p0;
+        *position = p0 + extension;
         *saving = q0;
     }
-    if (!isfinite(*position)) *position = p0;
-    if (!isfinite(*saving)) *saving = q0;
 }
 
 static void stage_metadata(sb_stretcher *s, size_t count) {
@@ -139,8 +126,7 @@ static float end_sample(const sb_stretcher *s, unsigned c, int64_t frame) {
 }
 
 /* The correlation interval starts at or after base and fits in the ring.
- * Copy its contiguous slices once instead of dividing by capacity per sample;
- * retain the original zero/EOF last-sample extension outside logical input. */
+ * Past logical input, extend with zero or, at EOF, the last sample. */
 static void gather_search(const sb_stretcher *s,unsigned channel,int64_t low,size_t count) {
     size_t available=(uint64_t)low<s->total?(size_t)(s->total-(uint64_t)low):0;
     if(available>count)available=count;
@@ -345,7 +331,6 @@ static int make_stage(sb_stretcher *s) {
 
     stage_metadata(s, count);
     int64_t center = (int64_t)floorl(s->nominal + 0.5L);
-    if (center < (int64_t)s->base) center = (int64_t)s->base;
     if (unity) {
         /* A stream that stays at unity never windows/interpolates its audio. */
         int64_t start = (int64_t)floorl(s->nominal);
@@ -357,7 +342,7 @@ static int make_stage(sb_stretcher *s) {
                         ? 0.5 * (1.0 - cos(SB_PI * (double)j / (double)(count - 1)))
                         : s->weights[j];
                     if (count == 1) a = 1.0;
-                    x = finite_float((1.0 - a) * s->tail[c][j] + a * x);
+                    x = (float)((1.0 - a) * s->tail[c][j] + a * x);
                 }
                 s->stage[c][j] = x;
             }
@@ -374,7 +359,7 @@ static int make_stage(sb_stretcher *s) {
                 double a = count > 1
                     ? 0.5 * (1.0 - cos(SB_PI * (double)j / (double)(count - 1))) : 1.0;
                 s->stage[c][j] = s->have_tail
-                    ? finite_float((1.0 - a) * s->tail[c][j] + a * x) : x;
+                    ? (float)((1.0 - a) * s->tail[c][j] + a * x) : x;
             }
         }
         s->have_tail = 0;
@@ -385,7 +370,7 @@ static int make_stage(sb_stretcher *s) {
                 float x = sample(s, c, chosen + (int64_t)j);
                 double a = s->weights[j];
                 s->stage[c][j] = s->have_tail
-                    ? finite_float(a * x + (1.0 - a) * s->tail[c][j]) : x;
+                    ? (float)(a * x + (1.0 - a) * s->tail[c][j]) : x;
                 s->tail[c][j] = sample(s, c, chosen + (int64_t)s->hop + (int64_t)j);
             }
         }
@@ -400,7 +385,6 @@ static int make_stage(sb_stretcher *s) {
         s->have_tail = 1;
     }
     s->stage_count = count;
-    s->stage_rate = s->rate;
     s->nominal += (long double)count * s->rate;
     retire_input(s);
     return 1;
@@ -411,8 +395,7 @@ sb_stretcher *sb_stretcher_create(double sample_rate, unsigned channels,
     if (!isfinite(sample_rate) || sample_rate < 8000.0 || sample_rate > 384000.0 ||
         channels < 1 || channels > 2) return NULL;
     size_t window = ((size_t)floor(1024.0 * sample_rate / 44100.0 + 0.5) + 3u) & ~(size_t)3u;
-    if (window < 4 || max_buffer_frames < 4 * window ||
-        max_buffer_frames > SIZE_MAX / sizeof(double)) return NULL;
+    if (max_buffer_frames < 4 * window) return NULL;
     sb_stretcher *s = calloc(1, sizeof(*s));
     if (!s) return NULL;
     s->channels = channels;
@@ -437,7 +420,7 @@ sb_stretcher *sb_stretcher_create(double sample_rate, unsigned channels,
         sb_stretcher_destroy(s); return NULL;
     }
 #endif
-    s->weights = calloc(window, sizeof(float));
+    s->weights = calloc(s->hop, sizeof(float));
     s->stage_positions = calloc(s->hop, sizeof(double));
     s->stage_savings = calloc(s->hop, sizeof(double));
     for (unsigned c = 0; c < channels; ++c) {
@@ -453,7 +436,7 @@ sb_stretcher *sb_stretcher_create(double sample_rate, unsigned channels,
         !s->reference[1] || !s->search[1]))) {
         sb_stretcher_destroy(s); return NULL;
     }
-    for (size_t j = 0; j < window; ++j)
+    for (size_t j = 0; j < s->hop; ++j)
         s->weights[j] = (float)(0.5 * (1.0 - cos(2.0 * SB_PI * (double)j / (double)window)));
     return s;
 }
@@ -475,19 +458,14 @@ void sb_stretcher_destroy(sb_stretcher *s) {
 }
 
 void sb_stretcher_reset(sb_stretcher *s) {
-    if (!s) return;
     s->base = s->total = 0;
-    s->nominal = s->emitted = 0.0L;
+    s->nominal = 0.0L;
     s->stage_count = s->stage_read = 0;
     s->have_input = s->have_output = s->have_tail = s->eof = 0;
     s->reference_energy = 0.0;
     s->last_input_position = s->last_input_saving = 0.0;
     s->last_output_position = s->last_output_saving = 0.0;
     s->position_step = 1.0;
-    for (unsigned c = 0; c < s->channels; ++c) {
-        memset(s->tail[c], 0, s->hop * sizeof(float));
-        memset(s->reference[c], 0, s->hop * sizeof(float));
-    }
 }
 
 int sb_stretcher_set_rate(sb_stretcher *s, double rate) {
@@ -502,8 +480,6 @@ size_t sb_stretcher_push(sb_stretcher *s, const float *const input[2],
     retire_input(s);
     size_t room = s->capacity - (size_t)(s->total - s->base);
     if (frames > room) frames = room;
-    uint64_t limit = (uint64_t)INT64_MAX / 4;
-    if ((uint64_t)frames > limit - s->total) frames = (size_t)(limit - s->total);
     for (size_t j = 0; j < frames; ++j) {
         size_t k = slot(s, s->total);
         for (unsigned c = 0; c < s->channels; ++c) {
@@ -530,7 +506,6 @@ size_t sb_stretcher_push(sb_stretcher *s, const float *const input[2],
 
 size_t sb_stretcher_pull(sb_stretcher *s, float *const output[2],
                          double *positions, double *savings, size_t capacity, int finished) {
-    if (!s) return 0;
     if (finished) s->eof = 1;
     if (!capacity || !output || !output[0] || (s->channels == 2 && !output[1])) return 0;
     size_t produced = 0;
@@ -544,25 +519,10 @@ size_t sb_stretcher_pull(sb_stretcher *s, float *const output[2],
         s->last_output_position = s->stage_positions[s->stage_read + n - 1];
         s->last_output_saving = s->stage_savings[s->stage_read + n - 1];
         s->have_output = 1;
-        s->emitted += (long double)n * s->stage_rate;
         s->stage_read += n;
         produced += n;
     }
     return produced;
-}
-
-size_t sb_stretcher_buffered_frames(const sb_stretcher *s) {
-    if (!s) return 0;
-    if (s->eof && s->stage_read == s->stage_count && !remaining_output(s)) return 0;
-    long double n = (long double)s->total - s->emitted;
-    if (n <= 0.0L) return 0;
-    n = ceill(n);
-    return n >= (long double)SIZE_MAX ? SIZE_MAX : (size_t)n;
-}
-
-size_t sb_stretcher_writable_frames(const sb_stretcher *s) {
-    if (!s || s->eof) return 0;
-    return s->capacity - (size_t)(s->total - s->base);
 }
 
 int sb_stretcher_is_drained(const sb_stretcher *s) {

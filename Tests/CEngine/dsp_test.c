@@ -1,7 +1,3 @@
-/* Standalone: clang -std=c11 -O1 -g -fsanitize=address,undefined
-   -fno-omit-frame-pointer -Wall -Wextra -Werror -pedantic
-   -I Packages/SBEngine/Sources/SBEngine Packages/SBEngine/Tests/dsp_test.c
-   Packages/SBEngine/Sources/SBEngine/sb_dsp.c -lm -o /tmp/sb-dsp-test */
 #include "sb_dsp.h"
 #include <assert.h>
 #include <math.h>

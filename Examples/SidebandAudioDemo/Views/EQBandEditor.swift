@@ -1,4 +1,3 @@
-import Foundation
 import SwiftUI
 import SidebandAudio
 
@@ -22,13 +21,13 @@ struct EQBandEditor: View {
                 .tint(.primary)
                 .accessibilityLabel("Remove \(band.kind.title) band at \(Int(band.frequency)) hertz")
             }
-            ValueSlider("Frequency", value: logarithmic($band.frequency),
+            ValueSlider(title: "Frequency", value: logarithmic($band.frequency),
                         range: log(20)...log(20_000),
                         display: frequencyDescription,
                         accessibilityValue: "\(Int(band.frequency)) hertz")
-            ValueSlider("Q", value: logarithmic($band.q), range: log(0.3)...log(8),
+            ValueSlider(title: "Q", value: logarithmic($band.q), range: log(0.3)...log(8),
                         display: band.q.formatted(.number.precision(.fractionLength(2))))
-            ValueSlider("Gain", value: $band.gainDB, range: -12...12, step: 0.1,
+            ValueSlider(title: "Gain", value: $band.gainDB, range: -12...12, step: 0.1,
                         display: "\(band.gainDB.formatted(.number.precision(.fractionLength(1)))) dB")
                 .disabled(!band.kind.supportsGain)
         }
@@ -55,16 +54,6 @@ struct ValueSlider: View {
     var step: Double? = nil
     let display: String
     var accessibilityValue: String? = nil
-
-    init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double? = nil,
-         display: String, accessibilityValue: String? = nil) {
-        self.title = title
-        self._value = value
-        self.range = range
-        self.step = step
-        self.display = display
-        self.accessibilityValue = accessibilityValue
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

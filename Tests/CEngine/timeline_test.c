@@ -3,7 +3,6 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 
 static size_t legacy_runs(const double *source, const double *saved, size_t n, int64_t output, SBTimelineRun *runs) {
     size_t count = 0, start = 0;

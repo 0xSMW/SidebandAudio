@@ -67,18 +67,11 @@ public final class LocalFilePlayer {
     public func load(fileURL: URL) async throws {
         guard fileURL.isFileURL else { throw PlayerFailure.invalidFileURL }
         let accepted = try configuration.validated()
-        generation &+= 1
+        stop()
         let current = generation
         commandRevision &+= 1
         let revision = commandRevision
-        progressTask?.cancel()
-        progressTask = nil
-        worker?.shutdown()
-        worker = nil
-        wantsPlaying = false
         self.fileURL = fileURL
-        position = 0; duration = 0; silenceSaved = 0; sampleRate = 0; measuredLoudness = nil
-        heardEffectiveRate = nil
         state = .loading
         do {
             try Task.checkCancellation()
@@ -138,7 +131,6 @@ public final class LocalFilePlayer {
 
     public func play() {
         guard let worker else { return }
-        if case .failed = state { return }
         commandRevision &+= 1
         if state == .ended { position = 0; heardEffectiveRate = nil; worker.seek(to: 0, revision: commandRevision) }
         wantsPlaying = true
@@ -148,7 +140,6 @@ public final class LocalFilePlayer {
 
     public func pause() {
         guard let worker else { return }
-        if case .failed = state { return }
         commandRevision &+= 1
         wantsPlaying = false
         if state != .ended { state = .paused }
@@ -227,7 +218,7 @@ public final class LocalFilePlayer {
                 return
             }
             apply(snapshot); wantsPlaying = false; state = .ended
-        case .failed(let error, let snapshot, _):
+        case .failed(let error, let snapshot):
             // Worker failure is terminal for this loaded source. The load generation gates it;
             // subsequent pause/settings commands cannot revive a failed output graph.
             apply(snapshot); wantsPlaying = false; state = .failed(error)
@@ -294,7 +285,7 @@ struct EffectivePlaybackRateWindow {
 
 private enum FileEvent: Sendable {
     case ended(FileSnapshot, UInt64)
-    case failed(PlayerFailure, FileSnapshot, UInt64)
+    case failed(PlayerFailure, FileSnapshot)
 }
 
 /// All mutable AVFoundation, DSP and timeline state belongs exclusively to queue, including
@@ -372,17 +363,10 @@ private final class FileWorker: @unchecked Sendable {
         format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channelLayout: layout)
         readBuffer = buffer
         downmixer = sourceFormat.channelCount > 2 ? try FileDownmixer(source: sourceFormat, destination: format, capacity: chunkFrames) : nil
-        if mode == .processed {
-            processor = try AudioProcessor(sampleRate: sampleRate, channelCount: Int(format.channelCount), configuration: configuration)
-            timeline = try AudioTimeline()
-        }
         engine.attach(node)
         connectGraph()
-        #if os(iOS)
-        engine.isAutoShutdownEnabled = false
-        #endif
         // Validate decoding while paused without starting the hardware output.
-        try reset(at: 0, preservingSavings: false)
+        try reset(at: 0)
         try fill()
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
             guard let self else { return }
@@ -394,10 +378,9 @@ private final class FileWorker: @unchecked Sendable {
     func shutdown() {
         queue.async { [self] in
             guard !closed else { return }
-            closed = true; generation &+= 1; configurationRevision &+= 1; fadeToken &+= 1
+            closed = true
             wantsPlaying = false; acceptingClock = false
             if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = nil
             node.stop(); engine.stop()
             engine.disconnectNodeOutput(node); engine.detach(node)
             processor = nil; timeline = nil; pendingTail = nil
@@ -490,7 +473,6 @@ private final class FileWorker: @unchecked Sendable {
                 catch { fail(error) }
                 return
             }
-            configurationRevision &+= 1
             configurationPending = true
             let revision = configurationRevision
             // Stop regenerating only after the short fade, so source time is the last audible time.
@@ -499,8 +481,7 @@ private final class FileWorker: @unchecked Sendable {
                 guard !closed, !failed, configurationRevision == revision else { return }
                 let frame = frame(for: makeSnapshot().position)
                 do {
-                    let heard = savedFrames()
-                    try restart(at: frame, saved: heard)
+                    try restart(at: frame)
                 } catch { fail(error) }
             }
         }
@@ -541,8 +522,8 @@ private final class FileWorker: @unchecked Sendable {
                             effectiveRate: mode == .processed ? effectiveRateWindow.rate : nil)
     }
 
-    private func reset(at frame: Int64, preservingSavings: Bool = true, saved: Double? = nil) throws {
-        let heard = saved ?? (preservingSavings ? savedFrames() : 0)
+    private func reset(at frame: Int64, saved: Double? = nil) throws {
+        let heard = saved ?? savedFrames()
         acceptingClock = false
         node.stop()
         generation &+= 1; fadeToken &+= 1; configurationRevision &+= 1
@@ -569,7 +550,6 @@ private final class FileWorker: @unchecked Sendable {
         setFade(wantsPlaying ? 0 : 1)
         try fill()
         if wantsPlaying {
-            if eof && pending == 0 { finish(); return }
             if !engine.isRunning { try engine.start() }
             node.play(); acceptingClock = true
             ramp(to: 1, duration: 0.05)
@@ -587,7 +567,6 @@ private final class FileWorker: @unchecked Sendable {
     }
 
     private func fill() throws {
-        guard !closed, !failed else { return }
         while !eof && scheduled - playedOutput() < Int64(sampleRate * 0.2) {
             if nextRead < totalFrames {
                 file.framePosition = nextRead
@@ -630,8 +609,7 @@ private final class FileWorker: @unchecked Sendable {
     }
 
     private func scheduleCopy(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int) throws {
-        guard count > 0 else { return }
-        guard count <= Int(UInt32.max), let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
               let data = buffer.floatChannelData else { throw PlayerFailure.output("Cannot allocate an output buffer.") }
         buffer.frameLength = AVAudioFrameCount(count)
         data[0].update(from: left, count: count)
@@ -656,7 +634,7 @@ private final class FileWorker: @unchecked Sendable {
     }
 
     private func finish() {
-        guard !ended, !closed, !failed, wantsPlaying else { return }
+        guard !ended, wantsPlaying else { return }
         _ = playedOutput()
         lastPlayed = scheduled
         _ = timeline?.played(scheduled)
@@ -668,9 +646,9 @@ private final class FileWorker: @unchecked Sendable {
         guard !closed, !failed else { return }
         let snapshot = makeSnapshot()
         failed = true; wantsPlaying = false; acceptingClock = false
-        generation &+= 1; configurationRevision &+= 1; fadeToken &+= 1
+        fadeToken &+= 1
         node.stop(); engine.stop(); pendingTail = nil
-        event(.failed(LocalFilePlayer.failure(error), snapshot, commandRevision))
+        event(.failed(LocalFilePlayer.failure(error), snapshot))
     }
 
     private func setFade(_ value: Float) {

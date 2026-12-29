@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-#include <limits.h>
 
 #define BLOCK 4096u
 #define PAUSE_HISTORY 100u
@@ -174,26 +173,13 @@ void sb_engine_config_set_band(SBEngineConfig *c, size_t i, int type, float f, f
     if (c->eq_count <= i) c->eq_count = i + 1;
 }
 double sb_engine_custom_eq_gain_db(const SBEngineConfig *config,double sample_rate,double frequency) {
-    if(!config||config->eq_count>SB_ENGINE_MAX_EQ_BANDS)return NAN;
-    sb_dsp_config dsp={0};
-    dsp.eq_count=config->eq_count;
-    for(size_t i=0;i<dsp.eq_count;i++) {
-        SBEngineEQBand band=config->eq[i];
-        dsp.eq[i]=(sb_dsp_eq_band){band.type,band.frequency,band.q,band.gain_db};
-    }
-    return sb_dsp_custom_eq_gain_db(&dsp,sample_rate,frequency);
+    return sb_dsp_custom_eq_gain_db(config,sample_rate,frequency);
 }
 int sb_engine_configure(SBEngine *e, const SBEngineConfig *c) {
     if (!e || !c || !isfinite(c->rate) || c->rate < .5f || c->rate > 5 || c->eq_count > 12 ||
         !isfinite(c->silence_sensitivity) || c->silence_sensitivity < 0 || c->silence_sensitivity > 1) return 0;
     if (!sb_stretcher_set_rate(e->stretch, c->rate)) return 0;
-    sb_dsp_config d;
-    memset(&d, 0, sizeof d);
-    d.voice_boost = c->voice_boost; d.mono = c->mono; d.noise_reduction = c->noise_reduction;
-    d.normalization_mode = c->normalization_mode; d.target_lufs = c->target_lufs; d.deesser = c->deesser;
-    d.eq_count = c->eq_count;
-    for (size_t i=0;i<d.eq_count;i++) d.eq[i]=(sb_dsp_eq_band){c->eq[i].type,c->eq[i].frequency,c->eq[i].q,c->eq[i].gain_db};
-    sb_dsp_configure(e->dsp, &d);
+    sb_dsp_configure(e->dsp, c);
     if (e->config.smart_speed!=c->smart_speed || e->config.silence_sensitivity!=c->silence_sensitivity)
         reset_pause_detector(e);
     e->config = *c;
@@ -241,7 +227,6 @@ void sb_engine_seed_loudness(SBEngine *e, float level) {
 static size_t shorten(SBEngine *e, size_t n) {
     if (!e->config.smart_speed || n < 149) return n;
     float threshold=sb_dsp_smart_threshold(e->dsp);
-    if (!isfinite(threshold) || threshold < 0) threshold=.003981071f;
     /* Count consecutive quiet source frames once. The predicate is identical
        to max(peak[cursor...cursor+148]) <= threshold, without rescanning the
        same 148 samples at every voiced frame. Build before any splice moves. */
@@ -274,8 +259,6 @@ static size_t shorten(SBEngine *e, size_t n) {
 static size_t shorten_confirmed_pause(SBEngine *e,size_t n) {
     size_t window=e->pause_hop/3;
     size_t blend=(size_t)llround(46.*e->sample_rate/44100.);
-    if (blend<2) blend=2;
-    if (window<=blend) return n;
     size_t cut=window-blend,cursor=0,removed=0;
     while (cursor+window<=n) {
         size_t dst=cursor-removed;

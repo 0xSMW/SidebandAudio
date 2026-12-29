@@ -1,4 +1,3 @@
-import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 import SidebandAudio
@@ -34,7 +33,7 @@ struct PlayerScreen: View {
                     Toggle("Shorten silence", isOn: $model.configuration.shortenSilence)
                         .tint(.blue)
                         .accessibilityIdentifier("shortenSilenceToggle")
-                    ValueSlider("Pause sensitivity", value: $model.configuration.silenceSensitivity,
+                    ValueSlider(title: "Pause sensitivity", value: $model.configuration.silenceSensitivity,
                                 range: 0...1, step: 0.01,
                                 display: model.configuration.silenceSensitivity.formatted(.percent.precision(.fractionLength(0))))
                         .disabled(!model.configuration.shortenSilence)
@@ -45,7 +44,7 @@ struct PlayerScreen: View {
                     Toggle("Voice enhancement", isOn: $model.configuration.voiceEnhancement)
                         .tint(.blue)
                         .accessibilityIdentifier("voiceEnhancementToggle")
-                    ValueSlider("Noise reduction", value: $model.configuration.noiseReduction,
+                    ValueSlider(title: "Noise reduction", value: $model.configuration.noiseReduction,
                                 range: 0...1, step: 0.01,
                                 display: model.configuration.noiseReduction.formatted(.percent.precision(.fractionLength(0))))
                     Toggle("Mono", isOn: $model.configuration.mono).tint(.blue)
@@ -64,7 +63,7 @@ struct PlayerScreen: View {
                     Toggle("Normalization", isOn: $model.configuration.normalizationEnabled)
                         .tint(.blue)
                         .accessibilityIdentifier("normalizationToggle")
-                    ValueSlider("Target loudness", value: $model.configuration.normalizationTargetLUFS,
+                    ValueSlider(title: "Target loudness", value: $model.configuration.normalizationTargetLUFS,
                                 range: -20 ... -6, step: 1,
                                 display: "\(Int(model.configuration.normalizationTargetLUFS)) LUFS")
                         .disabled(!model.configuration.normalizationEnabled)
@@ -160,7 +159,7 @@ struct PlayerScreen: View {
         VStack(spacing: 8) {
             Picker("Playback mode", selection: Binding(
                 get: { model.player.mode },
-                set: { model.setMode($0) }
+                set: { model.player.setMode($0) }
             )) {
                 Text("Original").tag(PlaybackMode.original)
                 Text("Processed").tag(PlaybackMode.processed)
@@ -170,7 +169,7 @@ struct PlayerScreen: View {
 
             Slider(value: Binding(
                 get: { min(max(0, model.player.position), max(0, model.player.duration)) },
-                set: { model.seek(to: $0) }
+                set: { model.player.seek(to: $0) }
             ), in: 0...max(0.001, model.player.duration))
             .disabled(model.player.duration <= 0 || model.isLoading)
             .accessibilityLabel("Original audio position")
