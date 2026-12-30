@@ -280,6 +280,7 @@ sb_dsp *sb_dsp_create(double fs,unsigned channels,size_t max_frames) {
 }
 void sb_dsp_destroy(sb_dsp *d){if(d){sb_fft_destroy(&d->fft);free(d->meter);free(d->delay[0]);free(d->delay[1]);free(d->peak_value);free(d->peak_index);free(d);}}
 void sb_dsp_configure(sb_dsp *d,const sb_dsp_config *config) {
+    if(!d||!config)return;
     if(d->mono_fast)mirror_mono_state(d);
     sb_dsp_config c=*config;c.voice_boost=!!c.voice_boost;c.mono=!!c.mono;
     c.noise_reduction=isfinite(c.noise_reduction)?(float)clamp(c.noise_reduction,0,1):0;
@@ -296,6 +297,7 @@ void sb_dsp_configure(sb_dsp *d,const sb_dsp_config *config) {
     if(!normalize_enabled(d)){d->norm_target=1;d->norm_remaining=(size_t)ceil(.05*d->fs);d->norm_step=(1.-d->norm_gain)/d->norm_remaining;}
 }
 void sb_dsp_reset(sb_dsp *d) {
+    if(!d)return;
     memset(d->input,0,sizeof(d->input));memset(d->ola,0,sizeof(d->ola));memset(d->noise,0,sizeof(d->noise));
     for(unsigned i=0;i<=N/2;i++)d->noise_gain[i]=1.;
     memset(d->meter,0,d->meter_size*sizeof(double));memset(d->history,0,sizeof(d->history));
@@ -343,6 +345,7 @@ size_t sb_dsp_flush(sb_dsp *d,float *const out[2],size_t cap) {
 size_t sb_dsp_latency(const sb_dsp *d){return d?d->latency:0;}
 float sb_dsp_loudness_db(const sb_dsp *d){return d?(float)d->loudness:-160;}
 float sb_dsp_smart_threshold(const sb_dsp *d){
+    if(!d)return (float)amplitude(-48);
     /* Recovered controller adds its LINEAR makeup field in the dB expression. */
     double makeup=d->config.voice_boost?amplitude(4.):0.;
     double threshold=normalize_enabled(d)&&d->loudness>-70.?d->loudness+db(d->norm_target)+makeup-30.:-48.-makeup;

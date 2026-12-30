@@ -458,6 +458,7 @@ void sb_stretcher_destroy(sb_stretcher *s) {
 }
 
 void sb_stretcher_reset(sb_stretcher *s) {
+    if (!s) return;
     s->base = s->total = 0;
     s->nominal = 0.0L;
     s->stage_count = s->stage_read = 0;
@@ -506,6 +507,7 @@ size_t sb_stretcher_push(sb_stretcher *s, const float *const input[2],
 
 size_t sb_stretcher_pull(sb_stretcher *s, float *const output[2],
                          double *positions, double *savings, size_t capacity, int finished) {
+    if (!s) return 0;
     if (finished) s->eof = 1;
     if (!capacity || !output || !output[0] || (s->channels == 2 && !output[1])) return 0;
     size_t produced = 0;

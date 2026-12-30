@@ -67,12 +67,10 @@ public final class LocalFilePlayer {
     public func load(fileURL: URL) async throws {
         guard fileURL.isFileURL else { throw PlayerFailure.invalidFileURL }
         let accepted = try configuration.validated()
-        stop()
+        tearDown(fileURL: fileURL, state: .loading)
         let current = generation
         commandRevision &+= 1
         let revision = commandRevision
-        self.fileURL = fileURL
-        state = .loading
         do {
             try Task.checkCancellation()
             let newWorker = try await FileWorker.open(url: fileURL, configuration: accepted, mode: mode, revision: revision) { [weak self] event in
@@ -148,13 +146,17 @@ public final class LocalFilePlayer {
 
     /// Unloads the source, releases output resources and returns to idle with zero counters.
     public func stop() {
+        tearDown(fileURL: nil, state: .idle)
+    }
+
+    private func tearDown(fileURL: URL?, state: PlaybackState) {
         generation &+= 1
         progressTask?.cancel(); progressTask = nil
         worker?.shutdown(); worker = nil
         wantsPlaying = false
-        fileURL = nil; position = 0; duration = 0; silenceSaved = 0; sampleRate = 0; measuredLoudness = nil
+        self.fileURL = fileURL; position = 0; duration = 0; silenceSaved = 0; sampleRate = 0; measuredLoudness = nil
         heardEffectiveRate = nil
-        state = .idle
+        self.state = state
     }
 
     /// Invoke after the host has reactivated its audio session following a media-services reset.

@@ -65,7 +65,7 @@ static int write_frames(Writer *w,const float *l,const float *r,const double *so
         put16(bytes+(i*w->channels+c)*2,(uint16_t)(value<0?value+65536:value));
     }
     if(fwrite(bytes,w->channels*2u,n,w->file)!=n)return 0;
-    w->frames+=n;w->source=source[n-1];w->saved=saved[n-1];return 1;
+    w->frames+=n;if(n){w->source=source[n-1];w->saved=saved[n-1];}return 1;
 }
 static int number(const char *s,double low,double high,double *value) {
     char *end;errno=0;double x=strtod(s,&end);
