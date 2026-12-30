@@ -33,11 +33,11 @@ public final class AudioProcessor {
     public let channelCount: Int
     public let sampleRate: Double
     public private(set) var configuration: AudioConfiguration
-    private let capacity = 32_768
-    private var left = [Float](repeating: 0, count: 32_768)
-    private var right = [Float](repeating: 0, count: 32_768)
-    private var source = [Double](repeating: 0, count: 32_768)
-    private var saved = [Double](repeating: 0, count: 32_768)
+    private static let capacity = 32_768
+    private var left = [Float](repeating: 0, count: AudioProcessor.capacity)
+    private var right = [Float](repeating: 0, count: AudioProcessor.capacity)
+    private var source = [Double](repeating: 0, count: AudioProcessor.capacity)
+    private var saved = [Double](repeating: 0, count: AudioProcessor.capacity)
     private var finishing = false
     private var busy = false
 
@@ -47,14 +47,11 @@ public final class AudioProcessor {
         }
         self.configuration = try configuration.validated()
         self.sampleRate = sampleRate; self.channelCount = channelCount
-        guard let engine = sb_engine_create(sampleRate, UInt32(channelCount), 32_768) else {
+        guard let engine = sb_engine_create(sampleRate, UInt32(channelCount), AudioProcessor.capacity) else {
             throw AudioProcessingError.allocationFailed
         }
         self.engine = engine
-        var config = configuration.engineConfiguration()
-        guard sb_engine_configure(engine, &config) != 0 else {
-            throw AudioProcessingError.invalidConfiguration("engine configuration")
-        }
+        try configure(configuration)
         sb_engine_reset(engine, 0)
     }
     deinit { sb_engine_destroy(engine) }
@@ -113,7 +110,7 @@ public final class AudioProcessor {
         var offset = 0
         while offset < frames {
             let accepted = sb_engine_push(engine, left!.advanced(by: offset),
-                                          (right ?? left!).advanced(by: offset), min(capacity, frames - offset))
+                                          (right ?? left!).advanced(by: offset), min(AudioProcessor.capacity, frames - offset))
             offset += accepted
             let produced = try drain(consume)
             if accepted == 0 && produced == 0 { throw AudioProcessingError.stalled }
@@ -144,14 +141,14 @@ public final class AudioProcessor {
         result.sourceFrames.append(contentsOf: view.sourceFrames)
         result.silenceSavedFrames.append(contentsOf: view.silenceSavedFrames)
     }
-    @discardableResult private func drain(_ consume: (ProcessedAudioView) throws -> Void) throws -> Int {
+    private func drain(_ consume: (ProcessedAudioView) throws -> Void) throws -> Int {
         var total = 0
         while true {
             let count = try left.withUnsafeMutableBufferPointer { l in
                 try right.withUnsafeMutableBufferPointer { r in
                     try source.withUnsafeMutableBufferPointer { s in
                         try saved.withUnsafeMutableBufferPointer { v in
-                            let count = sb_engine_read(engine, l.baseAddress, r.baseAddress, s.baseAddress, v.baseAddress, capacity)
+                            let count = sb_engine_read(engine, l.baseAddress, r.baseAddress, s.baseAddress, v.baseAddress, AudioProcessor.capacity)
                             if count > 0 {
                                 try consume(ProcessedAudioView(
                                     left: UnsafeBufferPointer(start: l.baseAddress, count: count),

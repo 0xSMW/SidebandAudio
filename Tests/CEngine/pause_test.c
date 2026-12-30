@@ -1,4 +1,5 @@
 #include "SBEngine.h"
+#include "render_engine.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10,7 +11,6 @@
 static unsigned failures;
 #define EXPECT(x, label) do { if (!(x)) { fprintf(stderr,"FAIL %s (%.0f Hz): %s\n",label,fs,#x); failures++; } } while (0)
 typedef struct { float *l,*r; size_t n; } Input;
-typedef struct { float *l,*r; double *source,*saved; size_t n,capacity; } Render;
 static Input input(size_t n) {
     Input in={calloc(n?n:1,sizeof(float)),calloc(n?n:1,sizeof(float)),n};
     REQUIRE(in.l&&in.r);return in;
@@ -26,31 +26,8 @@ static Render render(Input in,double fs,unsigned channels,float sensitivity,floa
     SBEngine *engine=sb_engine_create(fs,channels,8192);REQUIRE(engine);
     SBEngineConfig c=configuration(sensitivity,rate);REQUIRE(sb_engine_configure(engine,&c));
     sb_engine_reset(engine,base);
-    size_t capacity=in.n*2+8192+pull;
-    Render out={calloc(capacity,sizeof(float)),calloc(capacity,sizeof(float)),
-        calloc(capacity,sizeof(double)),calloc(capacity,sizeof(double)),0,capacity};
-    REQUIRE(out.l&&out.r&&out.source&&out.saved);
-    size_t accepted=0,turns=0;int finished=0;
-    while (!sb_engine_is_drained(engine)) {
-        size_t count=in.n-accepted;if(count>chunk)count=chunk;
-        size_t pushed=count?sb_engine_push(engine,in.l+accepted,channels==2?in.r+accepted:NULL,count):0;
-        accepted+=pushed;
-        if(accepted==in.n&&!finished){sb_engine_finish(engine);finished=1;}
-        REQUIRE(out.n+pull<=out.capacity);
-        size_t got=sb_engine_read(engine,out.l+out.n,channels==2?out.r+out.n:NULL,
-            out.source+out.n,out.saved+out.n,pull);
-        out.n+=got;
-        REQUIRE(pushed||got||sb_engine_is_drained(engine));
-        REQUIRE(++turns<in.n*4+10000);
-    }
-    REQUIRE(accepted==in.n);
-    for(size_t i=0;i<out.n;i++) {
-        REQUIRE(isfinite(out.l[i])&&isfinite(out.r[i]));
-        REQUIRE(isfinite(out.source[i])&&isfinite(out.saved[i]));
-        REQUIRE(out.source[i]>=base&&out.source[i]<=base+(double)in.n+1);
-        REQUIRE(out.saved[i]>=0&&out.saved[i]<=in.n);
-        if(i){REQUIRE(out.source[i]>=out.source[i-1]);REQUIRE(out.saved[i]>=out.saved[i-1]);}
-    }
+    Render out=render_engine(engine,in.l,channels==2?in.r:NULL,in.n,base,chunk,pull,in.n*2+8192+pull);
+    for(size_t i=0;i<out.n;i++)REQUIRE(out.source[i]<=base+(double)in.n+1);
     sb_engine_destroy(engine);return out;
 }
 static uint32_t random_state;

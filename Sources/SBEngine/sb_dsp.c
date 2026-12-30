@@ -61,7 +61,6 @@ static void coefficients(biquad *b,int type,double f,double q,double gain,double
     case 4: b0=1;b1=-2*c;b2=1;a0=1+a;a1=-2*c;a2=1-a;break;
     case 5: { double t=2*sqrt(A)*a; b0=A*((A+1)-(A-1)*c+t); b1=2*A*((A-1)-(A+1)*c); b2=A*((A+1)-(A-1)*c-t); a0=(A+1)+(A-1)*c+t;a1=-2*((A-1)+(A+1)*c);a2=(A+1)+(A-1)*c-t;break; }
     case 6: { double t=2*sqrt(A)*a; b0=A*((A+1)+(A-1)*c+t); b1=-2*A*((A-1)+(A+1)*c);b2=A*((A+1)+(A-1)*c-t);a0=(A+1)-(A-1)*c+t;a1=2*((A-1)-(A+1)*c);a2=(A+1)-(A-1)*c-t;break; }
-    default: break;
     }
     b->b0=b0/a0;b->b1=b1/a0;b->b2=b2/a0;b->a1=a1/a0;b->a2=a2/a0;
 }
@@ -202,8 +201,7 @@ static void dynamics(sb_dsp *d,double x[2]) {
     if(d->mono_fast) {
         double left=x[0]+(mono-x[0])*d->mono_mix;
         double right=x[1]+(mono-x[1])*d->mono_mix;
-        /* Preserve the legacy arithmetic even for exponent extremes, where
-         * two mathematically equal mono blends can round differently. */
+        /* At exponent extremes, two mathematically equal mono blends can round differently. */
         if(memcmp(&left,&right,sizeof(left))!=0) {mirror_mono_state(d);d->mono_fast=0;}
     }
     unsigned channels=d->mono_fast?1:d->channels;
@@ -303,7 +301,6 @@ void sb_dsp_reset(sb_dsp *d) {
     memset(d->input,0,sizeof(d->input));memset(d->ola,0,sizeof(d->ola));memset(d->noise,0,sizeof(d->noise));
     for(unsigned i=0;i<=N/2;i++)d->noise_gain[i]=1.;
     memset(d->meter,0,d->meter_size*sizeof(double));memset(d->history,0,sizeof(d->history));
-    for(unsigned c=0;c<2;c++)memset(d->delay[c],0,(d->lookahead+1)*sizeof(double));
     /* Start wet amount at zero so estimator warmup cannot erase first voice. */
     d->mono_fast=d->channels==2&&d->config.mono&&d->config.noise_reduction==0;
     d->noise_initialized=0;d->noise_mix=0;d->mono_mix=d->config.mono?1:0;d->vb_mix=d->config.voice_boost?1:0;
@@ -319,7 +316,6 @@ void sb_dsp_reset(sb_dsp *d) {
 }
 void sb_dsp_seed_loudness(sb_dsp *d,float level) {
     if(!d||!isfinite(level)||level<-70.f||level>0.f)return;
-    memset(d->history,0,sizeof(d->history));
     d->history[0]=level;
     d->history_sum=d->highest=d->loudness=level;
     d->hist_count=1;
@@ -334,8 +330,7 @@ size_t sb_dsp_process(sb_dsp *d,const float *const in[2],size_t n,float *const o
     size_t produced=0;d->accepted+=n;
     unsigned channels=d->channels;
     for(size_t i=0;i<n;i++) {
-        /* Read both source channels before writing: planar output may alias
-         * either source channel, as in the original serialized sample loop. */
+        /* Read both source channels before writing: planar output may alias either one. */
         double left=clean(in[0][i]),right=channels==2?clean(in[1][i]):0.;
         if(tick(d,left,right,out[0]+produced,channels==2?out[1]+produced:NULL)){produced++;d->emitted++;}
     }

@@ -11,8 +11,7 @@
 #define SB_FFT_SIZE 1024u
 
 /* Instance-owned immutable plan: no allocation, locks, or trigonometry in a transform.
-   Generate each stage with the original recurrence, rather than independently
-   evaluating each angle, to retain the existing floating-point results. */
+   Each stage uses a recurrence; evaluating each angle independently rounds differently. */
 typedef struct {
 #ifdef SB_FFT_ACCELERATE
     FFTSetupD accelerated;

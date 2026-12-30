@@ -1,7 +1,3 @@
-/* clang -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
-   -Wall -Wextra -Werror -pedantic -I Packages/SBEngine/Sources/SBEngine
-   Packages/SBEngine/Tests/eq_response_test.c Packages/SBEngine/Sources/SBEngine/{sb_dsp,sb_engine,sb_stretcher}.c
-   -lm -o /tmp/sb-eq-response-test */
 #include "include/SBEngine.h"
 #include "sb_dsp.h"
 #include <assert.h>

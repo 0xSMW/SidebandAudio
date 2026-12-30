@@ -3,10 +3,6 @@
 
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef struct sb_stretcher sb_stretcher;
 
 /* Portable planar-float WSOLA, with one shared alignment for all channels.
@@ -52,14 +48,6 @@ size_t sb_stretcher_pull(sb_stretcher *stretcher, float *const output[2],
                          double *source_positions, double *silence_saved,
                          size_t capacity, int finished);
 
-/* Accepted input not yet covered by emitted output's nominal clock, rounded up;
- * excludes retained alignment history. Returns zero after the EOF drain. */
-size_t sb_stretcher_buffered_frames(const sb_stretcher *stretcher);
-/* Input-ring slots available now; push also retires history when possible. */
-size_t sb_stretcher_writable_frames(const sb_stretcher *stretcher);
 int sb_stretcher_is_drained(const sb_stretcher *stretcher);
 
-#ifdef __cplusplus
-}
-#endif
 #endif

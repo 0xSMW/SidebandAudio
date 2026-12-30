@@ -44,10 +44,6 @@ public struct AudioConfiguration: Codable, Equatable, Sendable {
         self.mono = mono; self.noiseReduction = noiseReduction; self.normalizationEnabled = normalizationEnabled
         self.normalizationTargetLUFS = normalizationTargetLUFS; self.deEsser = deEsser; self.equalizer = equalizer
     }
-    private enum CodingKeys: String, CodingKey {
-        case rate, shortenSilence, silenceSensitivity, voiceEnhancement, mono, noiseReduction
-        case normalizationEnabled, normalizationTargetLUFS, deEsser, equalizer
-    }
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         rate = try values.decode(Double.self, forKey: .rate)

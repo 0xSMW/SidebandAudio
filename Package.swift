@@ -13,7 +13,6 @@ let package = Package(
         .target(
             name: "SBEngine",
             publicHeadersPath: "include",
-            cSettings: [.define("_USE_MATH_DEFINES")],
             linkerSettings: [
                 .linkedLibrary("m"),
                 .linkedFramework("Accelerate", .when(platforms: [.iOS, .macOS, .watchOS, .tvOS, .visionOS])),

@@ -3,8 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 
-/* Final-input outputs and finish() tails use hardware-playback completion in Swift.
-   Prove every nonempty stream produces at least one such output, including awkward
+/* Every nonempty stream must produce output from its final input or finish(), including awkward
    one-frame input tails, unity bypass and rate changes immediately before EOF. */
 static void check(size_t frames, double rate, int smart, int voice, int change_at_end, int all_quiet) {
     SBEngine *e = sb_engine_create(48000, 2, 32768); assert(e);
@@ -54,6 +53,6 @@ int main(void) {
                             check(lengths[i], rates[r], smart, voice, change, quiet); ++cases;
                         }
                     }
-    printf("Bridge EOF completion gate: %zu source lengths/settings/rate-change cases retain a terminal hardware-playback buffer.\n", cases);
+    printf("Bridge EOF completion gate: %zu source lengths/settings/rate-change cases retain a terminal output.\n", cases);
     return 0;
 }

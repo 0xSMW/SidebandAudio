@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@preconcurrency import AVFoundation
+import AVFoundation
 import SidebandAudio
 @testable import SidebandAudioPlayer
 
@@ -9,11 +9,8 @@ import SidebandAudio
 struct LocalFilePlayerTests {
     @Test func remoteURLIsRejectedBeforeChangingTheSession() async throws {
         let player = LocalFilePlayer()
-        do {
+        await #expect(throws: PlayerFailure.invalidFileURL) {
             try await player.load(fileURL: URL(string: "https://invalid.example/audio.caf")!)
-            Issue.record("Remote URL was accepted")
-        } catch {
-            #expect(error as? PlayerFailure == .invalidFileURL)
         }
         #expect(player.state == .idle)
         #expect(player.fileURL == nil)
@@ -184,8 +181,7 @@ struct LocalFilePlayerTests {
         let player = LocalFilePlayer()
         let load = Task { @MainActor in try await player.load(fileURL: fixture.url) }
         load.cancel()
-        do { try await load.value; Issue.record("Cancelled load succeeded") }
-        catch { #expect(error is CancellationError) }
+        await #expect(throws: CancellationError.self) { try await load.value }
         #expect(player.state == .idle)
         #expect(player.fileURL == nil)
     }
@@ -440,11 +436,6 @@ private struct Fixture {
         }
     }
     func cleanUp() {
-        let manager = FileManager.default
-        guard directory.isFileURL, directory.path.hasPrefix("/"),
-              directory.deletingLastPathComponent().standardizedFileURL == manager.temporaryDirectory.standardizedFileURL,
-              directory.lastPathComponent.hasPrefix("SidebandAudioPlayerTests-"),
-              manager.fileExists(atPath: directory.path) else { return }
-        try? manager.removeItem(at: directory)
+        try? FileManager.default.removeItem(at: directory)
     }
 }

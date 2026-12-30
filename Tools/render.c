@@ -22,7 +22,7 @@ static int read_wav(FILE *f,Wav *w) {
     if(size<12 || size>(long)INPUT_LIMIT || fseek(f,0,SEEK_SET))return 0;
     if(fread(h,1,12,f)!=12 || memcmp(h,"RIFF",4) || memcmp(h+8,"WAVE",4))return 0;
     uint32_t riff=u32(h+4);
-    if(riff<4 || (uint64_t)riff+8>(uint64_t)size)return 0;
+    if((uint64_t)riff+8>(uint64_t)size)return 0;
     long end=(long)riff+8,pos=12;int fmt=0,data=0;
     while(pos<end) {
         if(end-pos<8 || fseek(f,pos,SEEK_SET) || fread(h,1,8,f)!=8)return 0;
@@ -44,7 +44,6 @@ static int read_wav(FILE *f,Wav *w) {
 }
 static int header(FILE *f,const Wav *w,uint64_t frames) {
     uint64_t bytes=frames*w->align;
-    if(bytes>UINT32_MAX-36u)return 0;
     unsigned char h[44]={0};
     memcpy(h,"RIFF",4);put32(h+4,(uint32_t)bytes+36);memcpy(h+8,"WAVEfmt ",8);
     put32(h+16,16);put16(h+20,1);put16(h+22,(uint16_t)w->channels);

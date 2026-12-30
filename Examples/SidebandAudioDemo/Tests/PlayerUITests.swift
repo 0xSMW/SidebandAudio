@@ -2,14 +2,18 @@ import XCTest
 
 @MainActor
 final class PlayerUITests: XCTestCase {
-    func testPlaybackComparisonAndAllSettings() throws {
+    private func launchReady() -> (app: XCUIApplication, play: XCUIElement) {
         let app = XCUIApplication()
         app.launch()
         let play = app.buttons["playButton"]
         XCTAssertTrue(play.waitForExistence(timeout: 15))
-        let enabled = NSPredicate(format: "enabled == true")
-        expectation(for: enabled, evaluatedWith: play)
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: play)
         waitForExpectations(timeout: 15)
+        return (app, play)
+    }
+
+    func testPlaybackComparisonAndAllSettings() throws {
+        let (app, play) = launchReady()
         XCTAssertEqual(play.label, "Play")
 
         play.tap()
@@ -44,12 +48,7 @@ final class PlayerUITests: XCTestCase {
     }
 
     func testEffectiveRateTracksHeardCutsAndHidesInOriginal() throws {
-        let app = XCUIApplication()
-        app.launch()
-        let play = app.buttons["playButton"]
-        XCTAssertTrue(play.waitForExistence(timeout: 15))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: play)
-        waitForExpectations(timeout: 15)
+        let (app, play) = launchReady()
         let rate = app.staticTexts["effectivePlaybackRate"]
         XCTAssertEqual(rate.label, "Effective 1.00×")
         XCTAssertTrue(app.otherElements["silenceSensitivitySlider"].exists ||
@@ -73,12 +72,7 @@ final class PlayerUITests: XCTestCase {
     }
 
     func testOriginalPlaybackReachesEndAndReplays() throws {
-        let app = XCUIApplication()
-        app.launch()
-        let play = app.buttons["playButton"]
-        XCTAssertTrue(play.waitForExistence(timeout: 15))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: play)
-        waitForExpectations(timeout: 15)
+        let (app, play) = launchReady()
         app.segmentedControls["modePicker"].buttons["Original"].tap()
         play.tap()
         XCTAssertEqual(play.label, "Pause")
@@ -92,12 +86,7 @@ final class PlayerUITests: XCTestCase {
     }
 
     func testHeardSavingsSurviveSeekAndRepeatedModeChanges() throws {
-        let app = XCUIApplication()
-        app.launch()
-        let play = app.buttons["playButton"]
-        XCTAssertTrue(play.waitForExistence(timeout: 15))
-        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: play)
-        waitForExpectations(timeout: 15)
+        let (app, play) = launchReady()
         play.tap()
         XCTAssertEqual(play.label, "Pause")
         expectation(for: NSPredicate(format: "label == 'Play'"), evaluatedWith: play)
